@@ -104,3 +104,22 @@ This file documents actual AI-assisted development sessions for the **Mini Task 
 - **AI Output:** Verified no `.git` repository exists yet and `application.properties` contains only `spring.datasource.password=${DB_PASSWORD}`. Created/updated `.gitignore`, `README.md`, and `AI_LOG.md`. Attempted renaming both folders, which Windows blocked due to active process/workspace locks (`javaw.exe` PID `21756`, `node.exe` PID `8060`, `esbuild.exe` PID `22932`, and `agy.exe` PID `17672`).
 - **Modifications Made:** Updated root `.gitignore`; created `README.md` and `AI_LOG.md`. No source/test files were moved or deleted.
 - **Verification Performed:** Confirmed `server/src` still has 19 files and `client/src` still has 25 files. Post-rename `mvn clean verify`, `npm.cmd run build`, and `npm.cmd test` were not re-run yet because the rename is pending closure of those locking processes.
+
+---
+
+## Entry 10 — Initial GitHub Push & Docker Setup
+- **Tool:** Google Antigravity (Gemini)
+- **Date:** 2026-12-27
+- **Prompt Summary:** Requested keeping `server/` and `client/` as named, auditing the project, initializing Git on `main` and pushing to `https://github.com/ShreyDubey123/Tarkasha_Lab.git`, creating Dockerfiles, `nginx.conf`, `docker-compose.yml`, and `.env.example`, testing Docker if installed, updating `README.md` / `AI_LOG.md`, and pushing Docker + docs changes.
+- **AI Output:**
+  - Phase 1: Fixed `.gitignore` to cover `server/` and `client/` (plus `.factorypath`), deduplicated a repeated CORS block in `application.properties`, confirmed no secrets/credentials, and re-verified both backend and frontend builds/tests.
+  - Phase 2: Initialized Git on `main`, confirmed remote was empty, unstaged `server/.factorypath`, committed 55 files as `61e5bb7`, and pushed `main` to GitHub.
+  - Phase 3: Created `server/Dockerfile`, `server/.dockerignore`, `client/Dockerfile`, `client/.dockerignore`, `client/nginx.conf`, `docker-compose.yml` (PostgreSQL 17, backend, frontend, named volume, healthchecks, internal network, no hardcoded passwords), and `.env.example`.
+  - Phase 4: Checked for Docker CLI and Docker Desktop install paths — confirmed Docker is **not installed** on this machine, so image builds and container runtime tests could not be executed locally.
+  - Phase 5: Updated `README.md` to reference `server/`/`client/` and full Docker Compose instructions, and appended this entry to `AI_LOG.md`.
+- **Modifications Made:** Updated `.gitignore`, `server/src/main/resources/application.properties`, `README.md`, `AI_LOG.md`; created `server/Dockerfile`, `server/.dockerignore`, `client/Dockerfile`, `client/.dockerignore`, `client/nginx.conf`, `docker-compose.yml`, `.env.example`.
+- **Verification Performed:**
+  - Backend `mvn clean verify` → **32 tests passed, 0 failures, 0 errors**, JaCoCo `All coverage checks have been met.` (`BUILD SUCCESS`).
+  - Frontend `npm.cmd run build` → passed (`2.07s`); `npm.cmd test` → **5 test files, 28 tests passed**.
+  - Git push verified (`origin/main` updated with commit `61e5bb7`; Docker + docs commit follows immediately).
+  - **Not completed / blocked:** `docker compose up --build -d` and live containerized CRUD/persistence checks require installing Docker Desktop locally.

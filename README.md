@@ -1,6 +1,6 @@
 # Mini Task Tracker
 
-A full-stack **Task Management** web application supporting full CRUD operations (**Create, Read, Update, Delete**), built with **Spring Boot 3 (Java 17)**, **PostgreSQL**, and **React 18 (TypeScript)**.
+A full-stack **Task Management** web application supporting full CRUD operations (**Create, Read, Update, Delete**), built with **Spring Boot 3 (Java 17)**, **PostgreSQL 17**, **React 18 (TypeScript)**, and **Docker Compose**.
 
 ---
 
@@ -14,53 +14,69 @@ Mini Task Tracker lets users manage daily tasks with:
 - Delete confirmation modal to prevent accidental removal
 - Responsive layout: table view on desktop, card view on mobile
 - Automated unit, integration, and component tests with **JaCoCo ≥ 80% backend line coverage**
+- Containerized multi-service deployment with **Docker Compose** and **Nginx reverse proxy**
 
 ---
 
-## Technology Stack
+## Technologies Used
 
-### Backend (`backend/`)
+### Backend (`server/`)
 - **Java 17** (source/target release `17`)
 - **Spring Boot 3.4.5** (Spring Web, Spring Data JPA, Hibernate 6.6, Bean Validation)
-- **PostgreSQL** (JDBC driver, `IDENTITY` primary key generation)
-- **Lombok** (reduces boilerplate in DTOs, entities, and constructor injection)
+- **PostgreSQL 17** (JDBC driver, `IDENTITY` primary key generation)
+- **Lombok** (DTO/entity boilerplate reduction and constructor injection)
 - **Maven**
 - **JUnit 5, Mockito, MockMvc**
-- **JaCoCo 0.8.12** (code coverage reporting & ≥ 80% line coverage check)
+- **JaCoCo 0.8.12** (code coverage reporting & ≥ 80% line coverage gate)
 
-### Frontend (`frontend/`)
+### Frontend (`client/`)
 - **React 18.3** & **TypeScript 5.6**
 - **Vite 5.4** (dev server on `http://localhost:3000`)
 - **React Router v6** (`/`, `/tasks/new`, `/tasks/edit/:id`)
 - **Axios** (centralized API service + response error interceptor)
-- **CSS3** (responsive, zero heavy UI library overhead)
+- **CSS3** (responsive layout)
 - **Vitest & React Testing Library**
+
+### Containerization & Reverse Proxy
+- **Docker** (multi-stage builds for both backend and frontend)
+- **Docker Compose** (PostgreSQL 17, Spring Boot backend, React + Nginx frontend)
+- **Nginx 1.27 Alpine** (serves React SPA + proxies `/api/` to `http://backend:8080/api/`)
 
 ---
 
 ## Architecture
 
 ```text
-Browser (React 18 + TypeScript, :3000)
-        │  HTTP / JSON via Axios (CORS restricted to explicit origins)
+Browser (http://localhost:3000)
+        │
         ▼
-Spring Boot 3 Backend (:8080)
-  ├── Controller Layer (TaskController + @Valid DTOs)
-  ├── Service Layer    (TaskService / TaskServiceImpl + @Transactional)
-  ├── Mapper Layer     (TaskMapper: DTO ↔ Entity)
-  ├── Exception Layer  (GlobalExceptionHandler + TaskNotFoundException)
-  ├── Config Layer     (CorsConfig — explicit allowed origins, no wildcards)
-  └── Repository Layer (TaskRepository extends JpaRepository<Task, Long>)
-        │  Hibernate ORM / HikariCP
-        ▼
-PostgreSQL Database (:5432, database: tasktracker)
+  ┌─────────────────────────────┐
+  │ Nginx (Docker) / Vite (Dev) │
+  │   /api/* → backend:8080     │
+  │   /*     → index.html (SPA) │
+  └──────────────┬──────────────┘
+                 ▼
+  Spring Boot 3 Backend (:8080)
+    ├── Controller Layer (TaskController + @Valid DTOs)
+    ├── Service Layer    (TaskService / TaskServiceImpl + @Transactional)
+    ├── Mapper Layer     (TaskMapper: DTO ↔ Entity)
+    ├── Exception Layer  (GlobalExceptionHandler + TaskNotFoundException)
+    ├── Config Layer     (CorsConfig — explicit allowed origins, no wildcards)
+    └── Repository Layer (TaskRepository extends JpaRepository<Task, Long>)
+                 │  Hibernate ORM / HikariCP
+                 ▼
+  PostgreSQL 17 (:5432, database: tasktracker)
 ```
 
-### Folder Structure
+---
+
+## Project Structure
 
 ```text
 Tarkasha Lab/
-├── backend/                     # Spring Boot 3 REST API
+├── server/                      # Spring Boot 3 REST API
+│   ├── Dockerfile               # Multi-stage Maven → Temurin 17 JRE Alpine
+│   ├── .dockerignore
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/com/tasktracker/
@@ -77,7 +93,10 @@ Tarkasha Lab/
 │           ├── controller/      # TaskControllerTest (MockMvc + CORS)
 │           ├── dto/             # TaskMapperTest
 │           └── service/         # TaskServiceImplTest (Mockito)
-├── frontend/                    # React 18 + TypeScript app
+├── client/                      # React 18 + TypeScript app
+│   ├── Dockerfile               # Multi-stage Node 20 → Nginx 1.27 Alpine
+│   ├── .dockerignore
+│   ├── nginx.conf               # SPA fallback + /api/ reverse proxy
 │   ├── package.json
 │   ├── vite.config.ts
 │   └── src/
@@ -91,6 +110,8 @@ Tarkasha Lab/
 │       ├── services/            # api.ts (Axios + interceptor), taskService.ts
 │       ├── types/               # Task.ts
 │       └── utils/               # taskUtils.ts
+├── docker-compose.yml           # postgres + backend + frontend
+├── .env.example                 # Template for Docker Compose env vars
 ├── .gitignore
 ├── AI_LOG.md
 └── README.md
@@ -98,70 +119,106 @@ Tarkasha Lab/
 
 ---
 
-## PostgreSQL Configuration
+## Environment Variable Configuration
 
-1. Ensure PostgreSQL is running on `localhost:5432`.
-2. Create the database:
-   ```sql
-   CREATE DATABASE tasktracker;
-   ```
-3. Backend database settings in `backend/src/main/resources/application.properties` use **environment variables** (no hardcoded passwords):
-   ```properties
-   server.port=${SERVER_PORT:8080}
-   spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/tasktracker}
-   spring.datasource.username=${DB_USERNAME:postgres}
-   spring.datasource.password=${DB_PASSWORD}
-   app.cors.allowed-origins=${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-   ```
-   Hibernate automatically creates/updates the `tasks` table with columns: `id`, `title VARCHAR(100) NOT NULL`, `description VARCHAR(1000)`, `status VARCHAR(20) NOT NULL` (`CHECK` constraint for `TODO`, `IN_PROGRESS`, `COMPLETED`), and `due_date DATE`.
+Copy `.env.example` to `.env` before running Docker Compose:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Variables in `.env.example` (no real credentials are committed):
+
+| Variable | Default / Placeholder | Purpose |
+| --- | --- | --- |
+| `POSTGRES_DB` | `tasktracker` | PostgreSQL database name |
+| `POSTGRES_USER` | `postgres` | PostgreSQL username |
+| `POSTGRES_PASSWORD` | `change_me_local_password` | **Required** PostgreSQL password (never commit `.env`) |
+| `JPA_DDL_AUTO` | `update` | Hibernate schema mode (`update` for dev, `validate` for prod) |
+| `JPA_SHOW_SQL` | `false` | Log SQL statements in backend output |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Explicit comma-separated allowed CORS origins (no `*`) |
+
+Backend `server/src/main/resources/application.properties` also reads:
+- `SERVER_PORT` (default `8080`)
+- `DB_URL` (default `jdbc:postgresql://localhost:5432/tasktracker`; inside Docker Compose set to `jdbc:postgresql://postgres:5432/${POSTGRES_DB}`)
+- `DB_USERNAME` (default `postgres`)
+- `DB_PASSWORD` (required — no hardcoded fallback)
+
+Frontend `client/src/services/api.ts` reads:
+- `VITE_API_BASE_URL` (defaults to `http://localhost:8080/api` for local dev; built with `/api` inside Docker so Nginx proxies requests to `http://backend:8080/api/`)
 
 ---
 
-## Backend Setup & Run
+## Local Development Instructions
 
-**Prerequisites:** Java 17+, Maven 3.9+, PostgreSQL.
+### 1. PostgreSQL Setup
+Ensure PostgreSQL is running on `localhost:5432` and create the database:
+```sql
+CREATE DATABASE tasktracker;
+```
 
+### 2. Backend (`server/`)
+**Prerequisites:** Java 17+, Maven 3.9+.
 ```powershell
-cd "D:\Tarkasha Lab\backend"
-
-# Set your PostgreSQL password in the current terminal session
+cd "D:\Tarkasha Lab\server"
 $env:DB_PASSWORD="YOUR_POSTGRES_PASSWORD"
-
-# Optional overrides
-# $env:DB_URL="jdbc:postgresql://localhost:5432/tasktracker"
-# $env:DB_USERNAME="postgres"
-# $env:CORS_ALLOWED_ORIGINS="http://localhost:3000"
-
-# Run the backend on http://localhost:8080
 mvn spring-boot:run
 ```
 
+### 3. Frontend (`client/`)
+**Prerequisites:** Node.js 18+ (tested with Node 22).
+```powershell
+cd "D:\Tarkasha Lab\client"
+npm.cmd install
+npm.cmd run dev
+```
+*(Use `npm.cmd` on Windows if PowerShell blocks `npm.ps1`.)*
+
 ---
 
-## Frontend Setup & Run
+## Docker Setup Instructions
 
-**Prerequisites:** Node.js 18+ (tested with Node 22).
+**Prerequisite:** Install and start **Docker Desktop**.
 
-```powershell
-cd "D:\Tarkasha Lab\frontend"
+1. Create your local `.env` file from the template and set a real `POSTGRES_PASSWORD`:
+   ```powershell
+   cd "D:\Tarkasha Lab"
+   Copy-Item .env.example .env
+   ```
+2. Build and start all services:
+   ```powershell
+   docker compose up --build -d
+   ```
+3. Check container status and health:
+   ```powershell
+   docker compose ps
+   docker compose logs -f
+   ```
+4. Verify persistence across container restarts:
+   ```powershell
+   docker compose restart
+   ```
+5. Stop containers (data stays in the `postgres_data` named volume):
+   ```powershell
+   docker compose down
+   ```
+   *(Add `-v` only if you intentionally want to wipe the PostgreSQL volume.)*
 
-# Install dependencies (use npm.cmd on Windows if PowerShell blocks npm.ps1)
-npm.cmd install
+> **Note:** Inside Docker Compose, the PostgreSQL port is kept internal to `tasktracker-net` so it does not collide with any local Windows PostgreSQL service running on port `5432`.
 
-# Start dev server on http://localhost:3000
-npm.cmd run dev
+---
 
-# Build production bundle
-npm.cmd run build
-```
+## Application URLs
 
-The frontend connects to `http://localhost:8080/api` by default. You can override this with the `VITE_API_BASE_URL` environment variable.
+| Service | Local Dev URL | Docker URL |
+| --- | --- | --- |
+| Frontend (React UI) | `http://localhost:3000` | `http://localhost:3000` |
+| Backend API (Direct) | `http://localhost:8080/api/tasks` | `http://localhost:8080/api/tasks` |
+| Backend API (via Nginx proxy) | — | `http://localhost:3000/api/tasks` |
 
 ---
 
 ## API Endpoint Documentation
-
-Base URL: `http://localhost:8080/api/tasks`
 
 | Method | Endpoint | Description | Success Status |
 | --- | --- | --- | :---: |
@@ -174,8 +231,8 @@ Base URL: `http://localhost:8080/api/tasks`
 ### Sample Request (`POST` / `PUT`)
 ```json
 {
-  "title": "Finish documentation",
-  "description": "Write README.md and AI_LOG.md",
+  "title": "Finish Docker setup",
+  "description": "Add Dockerfiles, Nginx reverse proxy, and Compose config",
   "status": "IN_PROGRESS",
   "dueDate": "2026-12-31"
 }
@@ -186,82 +243,52 @@ Validation rules:
 - `status` — optional on create (defaults to `TODO`); allowed: `TODO`, `IN_PROGRESS`, `COMPLETED`
 - `dueDate` — optional (`YYYY-MM-DD`)
 
-### Sample Response (`TaskResponseDTO`)
-```json
-{
-  "id": 1,
-  "title": "Finish documentation",
-  "description": "Write README.md and AI_LOG.md",
-  "status": "IN_PROGRESS",
-  "dueDate": "2026-12-31"
-}
-```
-
-### Error Responses
-
-**`400 Bad Request` (Validation failure)**
-```json
-{
-  "timestamp": "2026-12-27T15:22:03.4073697",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Validation failed",
-  "fieldErrors": {
-    "title": "Title is required and cannot be blank"
+### Sample Error Responses
+- **`400 Bad Request` (Validation failure):**
+  ```json
+  {
+    "timestamp": "2026-12-27T15:22:03.4073697",
+    "status": 400,
+    "error": "Bad Request",
+    "message": "Validation failed",
+    "fieldErrors": {
+      "title": "Title is required and cannot be blank"
+    }
   }
-}
-```
-
-**`404 Not Found` (Missing ID)**
-```json
-{
-  "timestamp": "2026-12-27T15:22:03.6327472",
-  "status": 404,
-  "error": "Not Found",
-  "message": "Task not found with id: 999999"
-}
-```
+  ```
+- **`404 Not Found` (Missing ID):**
+  ```json
+  {
+    "timestamp": "2026-12-27T15:22:03.6327472",
+    "status": 404,
+    "error": "Not Found",
+    "message": "Task not found with id: 999999"
+  }
+  ```
 
 ---
 
-## Executing Tests
+## Executing Tests & JaCoCo Coverage
 
-### Backend Tests (JUnit 5 + Mockito + MockMvc + JaCoCo)
+### Backend (`server/`)
 ```powershell
-cd "D:\Tarkasha Lab\backend"
+cd "D:\Tarkasha Lab\server"
 $env:DB_PASSWORD="YOUR_POSTGRES_PASSWORD"
 mvn clean verify
 ```
-Runs:
-- `TaskControllerTest` (15 tests — REST endpoints, validation, malformed JSON, 404s, CORS preflight)
-- `TaskServiceImplTest` (11 tests — Mockito unit tests, no DB required)
-- `TaskMapperTest` (5 tests — DTO ↔ Entity mapping & null safety)
-- `TasktrackerApplicationTests` (1 test — Spring context startup)
-- **JaCoCo check** enforcing ≥ **80% bundle line coverage**
+Generates JaCoCo reports at:
+- HTML: `server/target/site/jacoco/index.html`
+- CSV: `server/target/site/jacoco/jacoco.csv`
+- XML: `server/target/site/jacoco/jacoco.xml`
 
-### Frontend Tests (Vitest + React Testing Library)
+Open HTML report in PowerShell:
 ```powershell
-cd "D:\Tarkasha Lab\frontend"
+Start-Process "D:\Tarkasha Lab\server\target\site\jacoco\index.html"
+```
+
+### Frontend (`client/`)
+```powershell
+cd "D:\Tarkasha Lab\client"
+npm.cmd run build
 npm.cmd test
 ```
-Runs 5 test suites (28 tests):
-- `taskService.test.ts` (14 tests — CRUD methods + Axios error interceptor)
-- `Dashboard.test.tsx` (4 tests — loading, counts, empty state, error retry, delete confirm)
-- `TaskList.test.tsx` (3 tests — desktop table, empty state, mobile cards)
-- `TaskCard.test.tsx` (2 tests — status styling, inline status change, delete confirm)
-- `TaskForm.test.tsx` (5 tests — client/server validation, create & edit flows)
-
----
-
-## JaCoCo Coverage Report Instructions
-
-After running `mvn clean verify` in `backend/`:
-- **HTML report:** `backend/target/site/jacoco/index.html`
-- **CSV summary:** `backend/target/site/jacoco/jacoco.csv`
-- **XML report:** `backend/target/site/jacoco/jacoco.xml`
-
-Open the HTML report in PowerShell:
-```powershell
-Start-Process "D:\Tarkasha Lab\backend\target\site\jacoco\index.html"
-```
-Click any package → class → method to inspect green (covered), yellow (partially covered branch), and red (uncovered) lines.
